@@ -3,42 +3,105 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Unificador de CSV</title>
+<title>Unificador de CSV · vnet</title>
+<meta name="theme-color" content="#450099">
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-  :root { --bg:#f5f6f8; --card:#fff; --ink:#1d2330; --muted:#6b7385; --line:#e2e5eb; --acc:#1f6feb; --ok:#1a7f37; --warn:#b35900; }
-  * { box-sizing: border-box; }
-  body { margin:0; font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--ink); }
-  main { max-width:820px; margin:40px auto; padding:0 20px; }
-  h1 { font-size:24px; margin:0 0 4px; }
-  p.sub { color:var(--muted); margin:0 0 24px; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:20px; margin-bottom:16px; }
-  #drop { border:2px dashed var(--line); border-radius:12px; padding:36px; text-align:center; cursor:pointer; transition:.15s; }
-  #drop.over { border-color:var(--acc); background:#eef4ff; }
-  #drop strong { color:var(--acc); }
+  :root {
+    --purple:#450099;      /* morado vnet */
+    --purple-2:#5a1fb0;    /* hover del morado */
+    --magenta:#d100ff;     /* magenta vnet */
+    --tint:#f6f0fc;        /* fondo suave morado */
+    --bg:#fbfaff;
+    --card:#ffffff;
+    --ink:#1f1233;
+    --muted:#6e6384;
+    --line:#e4daf3;
+    --ok:#1a7f37; --warn:#b35900;
+    --font:"Montserrat",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; display:flex; flex-direction:column; min-height:100vh; font:15px/1.55 var(--font); background:var(--bg); color:var(--ink); }
+
+  /* ---------- cabecera ---------- */
+  header.top { flex:none; position:relative; overflow:hidden; background:var(--purple); color:#fff; border-radius:0 0 32px 32px; }
+  header.top svg.orbits { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+  header.top svg.orbits circle { fill:none; stroke:#fff; stroke-opacity:.14; stroke-width:1.5; }
+  .head { position:relative; max-width:820px; margin:0 auto; padding:40px 20px 44px; display:flex; align-items:center; gap:24px; }
+  .head img.logo { width:150px; height:auto; flex:none; display:block; }
+  .head .rule { width:3px; align-self:stretch; background:var(--magenta); border-radius:2px; flex:none; }
+  h1 { font-size:26px; font-weight:700; line-height:1.2; margin:0 0 6px; letter-spacing:-.01em; }
+  p.sub { margin:0; color:rgba(255,255,255,.82); font-size:14px; max-width:46ch; }
+
+  /* ---------- contenido ---------- */
+  main { flex:1; width:100%; max-width:820px; margin:28px auto 36px; padding:0 20px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:20px; padding:22px; margin-bottom:16px; }
+  #drop { border:2px dashed #cbb5ec; border-radius:16px; padding:38px 24px; text-align:center; cursor:pointer; background:var(--tint); transition:border-color .15s, background .15s; }
+  #drop:hover, #drop:focus-visible { border-color:var(--magenta); outline:none; }
+  #drop.over { border-color:var(--magenta); background:#fbeaff; }
+  #drop strong { color:var(--purple); font-weight:700; }
   ul#list { list-style:none; padding:0; margin:12px 0 0; max-height:260px; overflow:auto; }
-  ul#list li { display:flex; justify-content:space-between; gap:12px; padding:6px 0; border-bottom:1px solid var(--line); font-size:14px; }
+  ul#list li { display:flex; justify-content:space-between; gap:12px; padding:7px 0; border-bottom:1px solid var(--line); font-size:14px; }
   ul#list li span.n { color:var(--muted); white-space:nowrap; }
-  .opts { display:grid; gap:10px; }
-  label.row { display:flex; gap:8px; align-items:center; }
-  input[type=text] { padding:6px 8px; border:1px solid var(--line); border-radius:6px; font:inherit; width:200px; }
+  .opts { display:grid; gap:12px; }
+  label.row { display:flex; gap:10px; align-items:center; }
+  label.row.wrap { flex-wrap:wrap; }
+  input[type=checkbox] { accent-color:var(--purple); width:17px; height:17px; flex:none; }
+  input[type=text] { padding:7px 10px; border:1px solid var(--line); border-radius:10px; font:inherit; width:200px; color:var(--ink); }
+  input:focus-visible { outline:2px solid var(--magenta); outline-offset:2px; }
   .btns { display:flex; gap:10px; flex-wrap:wrap; }
-  button { font:inherit; padding:10px 18px; border-radius:8px; border:1px solid var(--line); background:#fff; cursor:pointer; }
-  button.primary { background:var(--acc); border-color:var(--acc); color:#fff; font-weight:600; }
-  button:disabled { opacity:.5; cursor:not-allowed; }
+  button { font:inherit; font-weight:600; padding:11px 24px; border-radius:999px; border:1.5px solid var(--purple); background:#fff; color:var(--purple); cursor:pointer; transition:background .15s, color .15s; }
+  button:hover:not(:disabled) { background:var(--tint); }
+  button.primary { background:var(--purple); color:#fff; }
+  button.primary:hover:not(:disabled) { background:var(--purple-2); }
+  button:focus-visible { outline:3px solid var(--magenta); outline-offset:2px; }
+  button:disabled { opacity:.45; cursor:not-allowed; }
   #status { font-size:14px; white-space:pre-line; }
   #status.ok { color:var(--ok); } #status.warn { color:var(--warn); }
-  .stats { display:flex; gap:24px; flex-wrap:wrap; margin-top:8px; }
-  .stats div b { display:block; font-size:22px; }
+  .stats { display:flex; gap:28px; flex-wrap:wrap; margin-top:10px; }
+  .stats div b { display:block; font-size:24px; font-weight:700; color:var(--purple); }
   .stats div span { color:var(--muted); font-size:13px; }
+
+  /* ---------- pie ---------- */
+  footer { flex:none; }
+  footer .foot { max-width:820px; margin:0 auto; padding:0 20px 18px; display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; }
+  footer img.atc { height:56px; width:auto; display:block; }
+  footer .tag { color:var(--purple); font-weight:500; font-size:14px; }
+  footer .stripe { height:14px; border-radius:10px 0 0 0; background:linear-gradient(90deg,var(--purple) 0 90.6%,var(--magenta) 90.6% 100%); }
+
+  @media (max-width:560px) {
+    .head { flex-direction:column; align-items:flex-start; gap:16px; padding:28px 20px 34px; }
+    .head .rule { width:48px; height:3px; align-self:auto; }
+    .head img.logo { width:120px; }
+    h1 { font-size:22px; }
+  }
+  @media (prefers-reduced-motion:reduce) { * { transition:none !important; } }
 </style>
 </head>
 <body>
-<main>
-  <h1>Unificador de CSV</h1>
-  <p class="sub">Junta varios CSV uno debajo del otro en un solo archivo y reemplaza las fotos incrustadas por una etiqueta. Todo se procesa en tu navegador: los archivos no salen de tu equipo.</p>
 
+<header class="top">
+  <svg class="orbits" viewBox="0 0 1000 300" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
+    <circle cx="1000" cy="-20" r="170"/>
+    <circle cx="40" cy="330" r="190"/>
+    <circle cx="120" cy="360" r="120"/>
+  </svg>
+  <div class="head">
+    <img class="logo" src="assets/vnet-white.png" alt="vnet">
+    <span class="rule" aria-hidden="true"></span>
+    <div>
+      <h1>Unificador de CSV</h1>
+      <p class="sub">Junta varios CSV uno debajo del otro en un solo archivo y reemplaza las fotos incrustadas por una etiqueta. Todo se procesa en tu navegador: los archivos no salen de tu equipo.</p>
+    </div>
+  </div>
+</header>
+
+<main>
   <div class="card">
-    <div id="drop">
+    <div id="drop" tabindex="0" role="button" aria-label="Elegir archivos CSV">
       <div><strong>Arrastra aquí tus CSV</strong> o haz clic para elegirlos</div>
       <div style="color:var(--muted);font-size:13px;margin-top:4px">Puedes seleccionar varios a la vez</div>
       <input id="file" type="file" accept=".csv,text/csv" multiple hidden>
@@ -48,7 +111,7 @@
 
   <div class="card opts">
     <label class="row"><input type="checkbox" id="optImg" checked> Reemplazar fotos incrustadas (base64) por una etiqueta</label>
-    <label class="row">Etiqueta: <input type="text" id="tag" value="[IMAGEN {TIPO}]"> <span style="color:var(--muted);font-size:13px">{TIPO} = PNG, JPEG…</span></label>
+    <label class="row wrap">Etiqueta: <input type="text" id="tag" value="[IMAGEN {TIPO}]"> <span style="color:var(--muted);font-size:13px">{TIPO} = PNG, JPEG…</span></label>
     <label class="row"><input type="checkbox" id="optDedup"> Quitar filas repetidas (mismo valor en la primera columna)</label>
     <label class="row"><input type="checkbox" id="optSort" checked> Ordenar archivos por nombre antes de unir</label>
   </div>
@@ -58,10 +121,18 @@
       <button class="primary" id="go" disabled>Unificar y descargar</button>
       <button id="clear" disabled>Limpiar</button>
     </div>
-    <div id="status" style="margin-top:12px"></div>
+    <div id="status" style="margin-top:12px" role="status" aria-live="polite"></div>
     <div class="stats" id="stats"></div>
   </div>
 </main>
+
+<footer>
+  <div class="foot">
+    <img class="atc" src="assets/atc-logo.png" alt="Gerencia General de ATC">
+    <span class="tag">La red de posibilidades</span>
+  </div>
+  <div class="stripe" aria-hidden="true"></div>
+</footer>
 
 <script>
 (() => {
@@ -71,6 +142,7 @@
   // ---------- selección de archivos ----------
   const drop = $('drop'), input = $('file');
   drop.onclick = () => input.click();
+  drop.onkeydown = ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); input.click(); } };
   input.onchange = () => addFiles(input.files);
   ['dragenter','dragover'].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.add('over'); }));
   ['dragleave','drop'].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.remove('over'); }));
