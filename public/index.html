@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unificador de CSV</title>
+<style>
+  :root { --bg:#f5f6f8; --card:#fff; --ink:#1d2330; --muted:#6b7385; --line:#e2e5eb; --acc:#1f6feb; --ok:#1a7f37; --warn:#b35900; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--ink); }
+  main { max-width:820px; margin:40px auto; padding:0 20px; }
+  h1 { font-size:24px; margin:0 0 4px; }
+  p.sub { color:var(--muted); margin:0 0 24px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:20px; margin-bottom:16px; }
+  #drop { border:2px dashed var(--line); border-radius:12px; padding:36px; text-align:center; cursor:pointer; transition:.15s; }
+  #drop.over { border-color:var(--acc); background:#eef4ff; }
+  #drop strong { color:var(--acc); }
+  ul#list { list-style:none; padding:0; margin:12px 0 0; max-height:260px; overflow:auto; }
+  ul#list li { display:flex; justify-content:space-between; gap:12px; padding:6px 0; border-bottom:1px solid var(--line); font-size:14px; }
+  ul#list li span.n { color:var(--muted); white-space:nowrap; }
+  .opts { display:grid; gap:10px; }
+  label.row { display:flex; gap:8px; align-items:center; }
+  input[type=text] { padding:6px 8px; border:1px solid var(--line); border-radius:6px; font:inherit; width:200px; }
+  .btns { display:flex; gap:10px; flex-wrap:wrap; }
+  button { font:inherit; padding:10px 18px; border-radius:8px; border:1px solid var(--line); background:#fff; cursor:pointer; }
+  button.primary { background:var(--acc); border-color:var(--acc); color:#fff; font-weight:600; }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  #status { font-size:14px; white-space:pre-line; }
+  #status.ok { color:var(--ok); } #status.warn { color:var(--warn); }
+  .stats { display:flex; gap:24px; flex-wrap:wrap; margin-top:8px; }
+  .stats div b { display:block; font-size:22px; }
+  .stats div span { color:var(--muted); font-size:13px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Unificador de CSV</h1>
+  <p class="sub">Junta varios CSV uno debajo del otro en un solo archivo y reemplaza las fotos incrustadas por una etiqueta. Todo se procesa en tu navegador: los archivos no salen de tu equipo.</p>
+
+  <div class="card">
+    <div id="drop">
+      <div><strong>Arrastra aquí tus CSV</strong> o haz clic para elegirlos</div>
+      <div style="color:var(--muted);font-size:13px;margin-top:4px">Puedes seleccionar varios a la vez</div>
+      <input id="file" type="file" accept=".csv,text/csv" multiple hidden>
+    </div>
+    <ul id="list"></ul>
+  </div>
+
+  <div class="card opts">
+    <label class="row"><input type="checkbox" id="optImg" checked> Reemplazar fotos incrustadas (base64) por una etiqueta</label>
+    <label class="row">Etiqueta: <input type="text" id="tag" value="[IMAGEN {TIPO}]"> <span style="color:var(--muted);font-size:13px">{TIPO} = PNG, JPEG…</span></label>
+    <label class="row"><input type="checkbox" id="optDedup"> Quitar filas repetidas (mismo valor en la primera columna)</label>
+    <label class="row"><input type="checkbox" id="optSort" checked> Ordenar archivos por nombre antes de unir</label>
+  </div>
+
+  <div class="card">
+    <div class="btns">
+      <button class="primary" id="go" disabled>Unificar y descargar</button>
+      <button id="clear" disabled>Limpiar</button>
+    </div>
+    <div id="status" style="margin-top:12px"></div>
+    <div class="stats" id="stats"></div>
+  </div>
+</main>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  let files = [];
+
+  // ---------- selección de archivos ----------
+  const drop = $('drop'), input = $('file');
+  drop.onclick = () => input.click();
+  input.onchange = () => addFiles(input.files);
+  ['dragenter','dragover'].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.add('over'); }));
+  ['dragleave','drop'].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.remove('over'); }));
+  drop.addEventListener('drop', ev => addFiles(ev.dataTransfer.files));
+
+  function addFiles(list) {
+    for (const f of list) if (/\.csv$/i.test(f.name) && !files.some(x => x.name === f.name && x.size === f.size)) files.push(f);
+    input.value = '';
+    render();
+  }
+  function render() {
+    $('list').innerHTML = files.map(f => `<li><span>${esc(f.name)}</span><span class="n">${(f.size/1048576).toFixed(1)} MB</span></li>`).join('');
+    $('go').disabled = $('clear').disabled = !files.length;
+  }
+  $('clear').onclick = () => { files = []; render(); setStatus(''); $('stats').innerHTML = ''; };
+  const esc = s => s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+  // ---------- lectura de CSV ----------
+  function detectDelimiter(text) {
+    const nl = text.indexOf('\n'); const first = nl < 0 ? text : text.slice(0, nl);
+    const c = { ';': 0, ',': 0, '\t': 0 };
+    let q = false;
+    for (const ch of first) { if (ch === '"') q = !q; else if (!q && ch in c) c[ch]++; }
+    return Object.entries(c).sort((a, b) => b[1] - a[1])[0][0];
+  }
+
+  // Parser RFC 4180 (comillas, saltos de línea dentro de campos, campos de varios MB)
+  function parseCSV(text, d) {
+    const rows = []; let row = []; let i = 0; const n = text.length;
+    while (i < n) {
+      let field;
+      if (text[i] === '"') {
+        let parts = []; i++;
+        while (true) {
+          const j = text.indexOf('"', i);
+          if (j < 0) { parts.push(text.slice(i)); i = n; break; }
+          parts.push(text.slice(i, j));
+          if (text[j + 1] === '"') { parts.push('"'); i = j + 2; }
+          else { i = j + 1; break; }
+        }
+        field = parts.join('');
+        // ignora basura hasta el siguiente separador
+        while (i < n && text[i] !== d && text[i] !== '\n' && text[i] !== '\r') i++;
+      } else {
+        let j = i;
+        while (j < n && text[j] !== d && text[j] !== '\n' && text[j] !== '\r') j++;
+        field = text.slice(i, j); i = j;
+      }
+      row.push(field);
+      if (i >= n) { rows.push(row); break; }
+      const ch = text[i];
+      if (ch === d) { i++; if (i >= n) { row.push(''); rows.push(row); } }
+      else { if (ch === '\r' && text[i + 1] === '\n') i++; i++; rows.push(row); row = []; }
+    }
+    return rows.filter(r => !(r.length === 1 && r[0] === ''));
+  }
+
+  // ---------- reemplazo de fotos ----------
+  const IMG_TAG = /<img\b[^>]*?data:image\/([a-z0-9.+-]+);base64,[^>]*>/gi;
+  const BARE = /data:image\/([a-z0-9.+-]+);base64,[A-Za-z0-9+/=\s]+/gi;
+  function makeCleaner(tpl) {
+    const lab = t => tpl.replace(/\{TIPO\}/gi, t.toUpperCase().replace('SVG+XML', 'SVG'));
+    return s => {
+      if (s.indexOf('data:image') < 0) return [s, 0];
+      let k = 0;
+      s = s.replace(IMG_TAG, (_, t) => (k++, lab(t))).replace(BARE, (_, t) => (k++, lab(t)));
+      return [s, k];
+    };
+  }
+
+  // ---------- escritura ----------
+  const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+
+  $('go').onclick = async () => {
+    $('go').disabled = true; $('stats').innerHTML = '';
+    try {
+      const list = [...files];
+      if ($('optSort').checked) list.sort((a, b) => a.name.localeCompare(b.name, 'es', { numeric: true }));
+      const doImg = $('optImg').checked, dedup = $('optDedup').checked;
+      const clean = makeCleaner($('tag').value || '[IMAGEN {TIPO}]');
+
+      let header = null, delim = ';', imgs = 0, total = 0, dups = 0, warns = [];
+      const parsed = [];
+      for (let k = 0; k < list.length; k++) {
+        setStatus(`Leyendo ${k + 1}/${list.length}: ${list[k].name}…`);
+        await tick();
+        let text = await list[k].text();
+        if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
+        const d = detectDelimiter(text);
+        if (k === 0) delim = d;
+        const rows = parseCSV(text, d);
+        if (!rows.length) { warns.push(`${list[k].name}: vacío`); continue; }
+        parsed.push({ name: list[k].name, head: rows[0], body: rows.slice(1) });
+      }
+
+      // encabezado común (unión de columnas por nombre, respetando el orden del primero)
+      header = [...parsed[0].head];
+      for (const p of parsed.slice(1)) {
+        if (p.head.join('\u0001') !== header.join('\u0001')) warns.push(`${p.name}: encabezado distinto, columnas alineadas por nombre`);
+        for (const h of p.head) if (!header.includes(h)) header.push(h);
+      }
+
+      const out = ['﻿' + header.map(q).join(delim) + '\r\n'];
+      const seen = new Set();
+      for (const p of parsed) {
+        const map = p.head.map(h => header.indexOf(h));
+        const same = map.every((v, i) => v === i) && p.head.length === header.length;
+        for (const r of p.body) {
+          let row = same ? r : (() => { const a = new Array(header.length).fill(''); r.forEach((v, i) => { if (map[i] >= 0) a[map[i]] = v; }); return a; })();
+          if (dedup) { if (seen.has(row[0])) { dups++; continue; } seen.add(row[0]); }
+          if (doImg) row = row.map(v => { const [s, c] = clean(v); imgs += c; return s; });
+          out.push(row.map(q).join(delim) + '\r\n');
+          total++;
+        }
+      }
+
+      const blob = new Blob(out, { type: 'text/csv;charset=utf-8' });
+      const a = document.createElement('a');
+      const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+      a.href = URL.createObjectURL(blob); a.download = `unificado_${stamp}.csv`;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+
+      setStatus(warns.length ? '⚠ ' + warns.join('\n') : '✓ Listo, descarga iniciada.', warns.length ? 'warn' : 'ok');
+      $('stats').innerHTML =
+        stat(parsed.length, 'archivos') + stat(total.toLocaleString('es'), 'filas') +
+        stat(imgs, 'fotos reemplazadas') + (dedup ? stat(dups, 'duplicadas quitadas') : '') +
+        stat((blob.size / 1048576).toFixed(1) + ' MB', 'tamaño');
+    } catch (e) {
+      console.error(e); setStatus('Error: ' + e.message, 'warn');
+    } finally { $('go').disabled = false; }
+  };
+
+  const stat = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
+  const tick = () => new Promise(r => setTimeout(r));
+  function setStatus(t, cls = '') { const s = $('status'); s.textContent = t; s.className = cls; }
+})();
+</script>
+</body>
+</html>
